@@ -1,0 +1,200 @@
+/* Recipes from transitions-ds; semantic selectors and tokens are shared.
+ * Source: Jakubantalik/transitions.dev, commit 8c8f245403616eea5196c07d62f91f67522d5efd.
+ * License: ./transitions.LICENSE.txt. No runtime package is required. */
+
+:root {
+  --acc-expand: var(--motion-collapse); /* 250ms */
+  --acc-collapse: var(--motion-collapse); /* 250ms */
+  --acc-chevron: var(--motion-collapse); /* 250ms */
+  --acc-ease: var(--motion-ease); /* cubic-bezier(0.22, 1, 0.36, 1) */
+}
+
+
+/* grid-template-rows 0fr → 1fr gives a clean height animation
+   with no JS measurement; the inner element clips overflow. */
+.t-acc-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--acc-collapse) var(--acc-ease);
+}
+.t-acc[data-open="true"] .t-acc-panel {
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--acc-expand) var(--acc-ease);
+}
+.t-acc-panel-inner {
+  overflow: hidden;
+  opacity: 0;
+  filter: blur(2px);
+  transition:
+    opacity var(--acc-collapse) var(--acc-ease),
+    filter var(--acc-collapse) var(--acc-ease);
+}
+.t-acc[data-open="true"] .t-acc-panel-inner {
+  opacity: 1;
+  filter: blur(0);
+  transition:
+    opacity var(--acc-expand) var(--acc-ease),
+    filter var(--acc-expand) var(--acc-ease);
+}
+/* Flip the chevron vertically to turn the "v" into a "^".
+   scaleY(-1) about the centre passes through a flat line at
+   the midpoint (same look as a `d:` path morph) but animates
+   in every browser, unlike CSS `d:` morphing (Chromium only).
+   The chevron path is symmetric about the 16x16 viewBox
+   centre, so the flip lands exactly on the "^"; non-scaling
+   -stroke keeps the stroke width constant through the flip. */
+.t-acc-chevron {
+  display: inline-flex;
+  transform: scaleY(1);
+  transform-origin: center;
+  transition: transform var(--acc-chevron) var(--acc-ease);
+}
+.t-acc-chevron path { vector-effect: non-scaling-stroke; }
+.t-acc[data-open="true"] .t-acc-chevron {
+  transform: scaleY(-1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-acc-panel, .t-acc-panel-inner, .t-acc-chevron {
+    transition: none !important;
+  }
+}
+
+
+:root {
+  --press-hover-in: var(--motion-hover-in); /* 120ms */
+  --press-hover-out: var(--motion-hover-out); /* 200ms */
+  --press-dur: var(--motion-press); /* 80ms */
+  --press-release: var(--motion-release); /* 150ms */
+  --press-scale: var(--motion-press-scale); /* 0.97 */
+  --press-icon-scale: var(--motion-press-scale-icon); /* 0.95 */
+  --press-ease: var(--motion-ease); /* cubic-bezier(0.22, 1, 0.36, 1) */
+}
+
+
+.t-press {
+  transition:
+    scale var(--press-release) var(--press-ease),
+    background-color var(--press-hover-out) ease,
+    color var(--press-hover-out) ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .t-press:hover {
+    /* your hover background here */
+    transition-duration: var(--press-release), var(--press-hover-in), var(--press-hover-in);
+  }
+}
+.t-press:active {
+  /* your pressed background here */
+  scale: var(--press-scale);
+  transition-duration: var(--press-dur), var(--press-hover-in), var(--press-hover-in);
+}
+.t-press--icon:active { scale: var(--press-icon-scale); }
+
+@media (prefers-reduced-motion: reduce) {
+  .t-press:active,
+  .t-press--icon:active { scale: none; }
+}
+
+
+:root {
+  --subtle-dur: 455ms;
+  --subtle-distance: 0.14em;
+  --subtle-blur: 0.042em;
+  --subtle-ease: var(--motion-ease); /* cubic-bezier(0.22, 1, 0.36, 1) */
+}
+
+
+.t-subtle-number {
+  display: inline-flex;
+  align-items: baseline;
+  font-variant-numeric: tabular-nums;
+}
+.t-subtle-slot { position: relative; display: inline-block; }
+.t-subtle-new { display: inline-block; }
+.t-subtle-old { position: absolute; inset: 0; text-align: center; pointer-events: none; }
+.t-subtle-number.is-animating .t-subtle-new {
+  animation: t-subtle-in var(--subtle-dur) var(--subtle-ease) both;
+}
+.t-subtle-number.is-animating .t-subtle-old {
+  animation: t-subtle-out var(--subtle-dur) var(--subtle-ease) both;
+}
+@keyframes t-subtle-in {
+  from {
+    transform: translateY(calc(var(--subtle-distance) * var(--subtle-dir, 1)));
+    opacity: 0;
+    filter: blur(var(--subtle-blur));
+  }
+}
+@keyframes t-subtle-out {
+  to {
+    transform: translateY(calc(var(--subtle-distance) * var(--subtle-dir, 1) * -1));
+    opacity: 0;
+    filter: blur(var(--subtle-blur));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-subtle-number .t-subtle-new { animation: none !important; }
+  .t-subtle-number .t-subtle-old { display: none; }
+}
+
+
+:root {
+  --rows-enter: var(--motion-list-enter); /* 250ms */
+  --rows-exit: var(--motion-list-exit); /* 150ms */
+  --rows-collapse: var(--motion-list-collapse); /* 200ms */
+  --rows-distance: var(--motion-distance-enter); /* 4px */
+  --rows-flash-dur: 1200ms;
+  --rows-flash: rgba(23, 24, 28, 0.06);
+  --rows-ease: var(--motion-ease); /* cubic-bezier(0.22, 1, 0.36, 1) */
+}
+
+
+.t-row {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--rows-enter) var(--rows-ease);
+}
+/* Closing: the content fades first, then the slot folds after it. */
+.t-row[data-state="closed"] {
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--rows-collapse) var(--rows-ease) var(--rows-exit);
+}
+/* The 0fr track can only collapse a child that clips itself. */
+.t-row-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+.t-row-inner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 6px 0 8px;
+  border-radius: 8px;
+  transition:
+    opacity var(--rows-enter) var(--rows-ease),
+    translate var(--rows-enter) var(--rows-ease);
+}
+.t-row[data-state="closed"] .t-row-inner {
+  opacity: 0;
+  translate: 0 calc(var(--rows-distance) * -1);
+  transition:
+    opacity var(--rows-exit) ease-out,
+    translate var(--rows-exit) ease-out;
+}
+/* A new row flashes once so the eye finds it. */
+.t-row[data-new] .t-row-inner {
+  animation: t-row-flash var(--rows-flash-dur) ease-out;
+}
+@keyframes t-row-flash {
+  from { background-color: var(--rows-flash); }
+  to   { background-color: transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-row,
+  .t-row-inner { transition: none !important; }
+  .t-row[data-state="closed"] .t-row-inner { translate: none; }
+}

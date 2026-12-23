@@ -1,193 +1,277 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { motionMs, useReducedMotion } from "../lib/motion.js";
+import AnimatedStatNumber from "./AnimatedStatNumber.js";
+import RecentOperations from "./RecentOperations.js";
 
 const SYSTEM_START_DATE = "2026-07-21";
+const imageSizes = {
+  "dashboard.jpg": [1868, 665],
+  "butler-tasks.jpg": [957, 836],
+  "cleaner-report.jpg": [497, 455],
+  "settlement.jpg": [973, 545],
+};
 
 export function ShowcaseModalImage({ src, title }) {
   const dialogRef = useRef(null);
-  const closeButtonRef = useRef(null);
   const openerRef = useRef(null);
+  const lockRef = useRef(null);
+  const timerRef = useRef(null);
+  const frameRef = useRef(null);
+  const phaseRef = useRef("closed");
+  const [phase, setPhase] = useState("closed");
+  const [zoomed, setZoomed] = useState(false);
+  const [width, height] = imageSizes[src.split("/").pop()] ?? [1200, 800];
 
+  function changePhase(next) {
+    phaseRef.current = next;
+    setPhase(next);
+  }
   function restorePage() {
-    document.body.style.overflow = "";
-    openerRef.current?.focus();
+    if (lockRef.current !== null) {
+      document.body.style.overflow = lockRef.current;
+      lockRef.current = null;
+    }
+    openerRef.current?.focus({ preventScroll: true });
+    changePhase("closed");
   }
-
   function openDialog(event) {
+    if (dialogRef.current.open) return;
+    clearTimeout(timerRef.current);
     openerRef.current = event.currentTarget;
+    lockRef.current = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    dialogRef.current?.showModal();
-    requestAnimationFrame(() => closeButtonRef.current?.focus());
+    setZoomed(false);
+    changePhase("opening");
+    dialogRef.current.showModal();
+    // The closed frame must paint before targeting the open state.
+    frameRef.current = requestAnimationFrame(() => {
+      frameRef.current = requestAnimationFrame(() => changePhase("open"));
+    });
   }
-
   function closeDialog() {
-    dialogRef.current?.close();
+    if (["closed", "closing"].includes(phaseRef.current)) return;
+    cancelAnimationFrame(frameRef.current);
+    changePhase("closing");
+    timerRef.current = setTimeout(
+      () => dialogRef.current?.close(),
+      motionMs("--motion-overlay-exit"),
+    );
   }
+  useEffect(
+    () => () => {
+      clearTimeout(timerRef.current);
+      cancelAnimationFrame(frameRef.current);
+      if (lockRef.current !== null)
+        document.body.style.overflow = lockRef.current;
+    },
+    [],
+  );
 
-  function handleDialogClick(event) {
-    if (event.target === dialogRef.current) closeDialog();
-  }
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return undefined;
-    dialog.addEventListener("close", restorePage);
-    dialog.addEventListener("cancel", restorePage);
-    return () => {
-      dialog.removeEventListener("close", restorePage);
-      dialog.removeEventListener("cancel", restorePage);
-      document.body.style.overflow = "";
-    };
-  }, []);
-
-  return <>
-    <button className="showcase-media is-expandable" type="button" onClick={openDialog} aria-label={`${title} 전체 화면 보기`}>
-      <img className="showcase-image" src={src} alt={`${title} 화면 예시`} />
-    </button>
-    <dialog className="showcase-dialog" ref={dialogRef} aria-label={`${title} 전체 화면`} onClick={handleDialogClick}>
-      <div className="showcase-dialog-content" onClick={(event) => event.stopPropagation()}>
-        <button ref={closeButtonRef} className="showcase-dialog-close" type="button" onClick={closeDialog} aria-label="확대 이미지 닫기">닫기</button>
-        <img className="showcase-dialog-image" src={src} alt={`${title} 전체 화면 예시`} />
-      </div>
-    </dialog>
-  </>;
-}
-
-function AnimatedStatNumber({ value, active = true, prominent = false }) {
-  const [displayValue, setDisplayValue] = useState(active ? 0 : value);
-  const ref = useRef(null);
-  const hasAnimatedRef = useRef(false);
-
-  useEffect(() => {
-    if (!active || hasAnimatedRef.current) {
-      setDisplayValue(value);
-      return undefined;
-    }
-
-    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (prefersReducedMotion) {
-      setDisplayValue(value);
-      hasAnimatedRef.current = true;
-      return undefined;
-    }
-
-    function runCountUp() {
-      if (hasAnimatedRef.current) return;
-      hasAnimatedRef.current = true;
-      const duration = prominent ? 1500 : 1250;
-      const start = performance.now();
-
-      function tick(now) {
-        const progress = Math.min((now - start) / duration, 1);
-        const eased = 1 - Math.pow(1 - progress, 3);
-        setDisplayValue(Math.round(value * eased));
-        if (progress < 1) requestAnimationFrame(tick);
-        else setDisplayValue(value);
-      }
-
-      requestAnimationFrame(tick);
-    }
-
-    const node = ref.current;
-    if (!node) {
-      setDisplayValue(value);
-      return undefined;
-    }
-
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) {
-        runCountUp();
-        observer.disconnect();
-      }
-    }, { threshold: 0.35 });
-
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [active, prominent, value]);
-
-  return <strong ref={ref} aria-hidden="true"><span className="stat-number">{displayValue.toLocaleString("ko-KR")}</span><span className="stat-unit">건</span></strong>;
-}
-
-function getOperationStatusClass(status) {
-  if (status === "검수 완료") return "is-supervised";
-  if (status === "청소 완료") return "is-cleaned";
-  return "is-progress";
-}
-
-function RecentOperationList({ operations, duplicate = false, sourceLength = operations.length }) {
-  return <ul className="record-conveyor-list" aria-hidden={duplicate || undefined}>
-    {operations.map((operation, index) => {
-      const timeDetails = [operation.checkoutTime && `체크아웃 ${operation.checkoutTime}`, operation.completedTime && `완료 ${operation.completedTime}`].filter(Boolean).join(" · ");
-      return <li className={`record-operation ${getOperationStatusClass(operation.status)}`} data-status={operation.status} aria-hidden={!duplicate && index >= sourceLength ? "true" : undefined} key={`${duplicate ? "copy-" : ""}${operation.roomAlias}-${operation.workDate}-${index}`}>
-      <span className="record-operation-status">{operation.status}</span>
-      <strong>{operation.roomAlias}</strong>
-      {operation.workDate ? <time dateTime={operation.workDate}>{operation.workDate}</time> : null}
-      {timeDetails ? <small>{timeDetails}</small> : null}
-    </li>})}
-  </ul>;
+  return (
+    <>
+      <button
+        className="showcase-media"
+        type="button"
+        onClick={openDialog}
+        aria-label={`${title} 전체 화면 보기`}
+        aria-haspopup="dialog"
+      >
+        <img
+          className="showcase-image"
+          src={src}
+          alt={`${title} 화면 예시`}
+          width={width}
+          height={height}
+          loading="lazy"
+        />
+        <span className="showcase-expand" aria-hidden="true">
+          크게 보기 <span>↗</span>
+        </span>
+      </button>
+      <dialog
+        className="showcase-dialog"
+        ref={dialogRef}
+        data-phase={phase}
+        aria-label={`${title} 전체 화면`}
+        onClose={restorePage}
+        onCancel={(event) => {
+          event.preventDefault();
+          closeDialog();
+        }}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) closeDialog();
+        }}
+      >
+        <div className="showcase-dialog-content">
+          <div className="showcase-dialog-bar">
+            <span>{title}</span>
+            <div className="showcase-dialog-actions">
+              <button
+                className="showcase-dialog-zoom t-press"
+                type="button"
+                aria-pressed={zoomed}
+                onClick={() => setZoomed((current) => !current)}
+              >
+                {zoomed ? "화면에 맞추기" : "원본 크기로 확대"}
+              </button>
+              <button
+                autoFocus
+                className="showcase-dialog-close t-press"
+                type="button"
+                onClick={closeDialog}
+                aria-label="확대 이미지 닫기"
+              >
+                닫기 <span aria-hidden="true">×</span>
+              </button>
+            </div>
+          </div>
+          <div
+            className="showcase-dialog-viewport"
+            data-zoomed={zoomed}
+            tabIndex={0}
+            role="region"
+            aria-label={`${title}. 원본 크기로 확대하면 스크롤하여 세부 내용을 확인할 수 있습니다.`}
+          >
+            <img
+              className="showcase-dialog-image"
+              src={src}
+              alt={`${title} 전체 화면 예시`}
+              width={width}
+              height={height}
+            />
+          </div>
+        </div>
+      </dialog>
+    </>
+  );
 }
 
 export function CleaningCounter() {
   const [state, setState] = useState({ status: "loading", data: null });
-  const requestInFlightRef = useRef(false);
+  const reduced = useReducedMotion();
 
   useEffect(() => {
     let active = true;
+    let inFlight = false;
     let intervalId;
-
+    const controller = new AbortController();
     async function loadRecords() {
-      if (requestInFlightRef.current) return;
-      requestInFlightRef.current = true;
+      if (inFlight) return;
+      inFlight = true;
       try {
-        const res = await fetch("/api/data", { cache: "no-store" });
+        const res = await fetch("/api/data", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
         const payload = await res.json();
-        if (!res.ok || !payload.ok) throw new Error(payload.message || "집계 실패");
+        if (!res.ok || !payload.ok)
+          throw new Error(payload.message || "집계 실패");
         if (active) setState({ status: "ready", data: payload });
       } catch {
-        if (active) setState((current) => current.data ? current : { status: "error", data: null });
+        if (active)
+          setState((current) =>
+            current.data ? current : { status: "error", data: null },
+          );
       } finally {
-        requestInFlightRef.current = false;
+        inFlight = false;
       }
     }
-
     function startPolling() {
-      window.clearInterval(intervalId);
+      clearInterval(intervalId);
       if (document.visibilityState !== "visible") return;
       loadRecords();
-      intervalId = window.setInterval(loadRecords, 60_000);
+      intervalId = setInterval(loadRecords, 60_000);
     }
-
-    function handleVisibilityChange() {
-      if (document.visibilityState === "visible") startPolling();
-      else window.clearInterval(intervalId);
-    }
-
     startPolling();
-    document.addEventListener("visibilitychange", handleVisibilityChange);
+    document.addEventListener("visibilitychange", startPolling);
     return () => {
       active = false;
-      window.clearInterval(intervalId);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      controller.abort();
+      clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", startPolling);
     };
   }, []);
 
   const isReady = state.status === "ready" && state.data;
   const recordCount = state.data?.recordCount;
+  const total = Number(recordCount?.total ?? state.data?.totalCount ?? 0);
   const recentOperations = Array.isArray(state.data?.recentOperations)
     ? state.data.recentOperations
-    : state.data?.items ?? [];
-  const conveyorOperations = recentOperations.length > 0
-    ? Array.from({ length: Math.max(1, Math.ceil(6 / recentOperations.length)) }, () => recentOperations).flat()
-    : [];
-
-  return <div className="records-stats" data-system-start-date={SYSTEM_START_DATE}>
-    <h2 className="sr-only">누적 업무 기록</h2>
-    <div className="record-meta"><span>{recordCount ? `시스템 도입 이전 기록 ${Number(recordCount.preSystem).toLocaleString("ko-KR")}건` : "시스템 도입 이전 기록 집계 중"}</span>{state.data?.asOfDate ? <time dateTime={state.data.asOfDate}>{state.data.asOfDate} 기준</time> : <span>기준일 확인 중</span>}</div>
-    <div className="record-summary"><p className="record-caption">누적 업무 기록</p><div className={`record-total ${isReady ? "" : "is-pending"}`}>{isReady ? <AnimatedStatNumber value={Number(recordCount.total)} active prominent /> : <strong className="record-loading" aria-hidden="true">집계 중</strong>}</div><p className="record-scope">실시간 반영</p></div>
-    {isReady && recentOperations.length > 0 ? <div className="record-conveyor-group"><h3>최근 반영된 객실 기록</h3><div className="record-conveyor" aria-label="최근 업무 기록"><div className="record-conveyor-track"><RecentOperationList operations={conveyorOperations} sourceLength={recentOperations.length}/><RecentOperationList operations={conveyorOperations} duplicate /></div></div></div> : null}
-    {isReady && recentOperations.length === 0 ? <p className="record-empty">표시할 최근 업무가 없습니다.</p> : null}
-    {state.status === "error" ? <p className="record-empty">최근 운영 기록을 불러오지 못했습니다.</p> : null}
-    <p className="sr-only" aria-live="polite">{isReady ? `누적 업무 기록 ${Number(recordCount.total).toLocaleString("ko-KR")}건` : "누적 업무 기록 집계 중"}</p>
-  </div>;
+    : (state.data?.items ?? []);
+  return (
+    <div className="records-stats" data-system-start-date={SYSTEM_START_DATE}>
+      <div className="record-summary">
+        <p className="section-label">CARE, IN NUMBERS</p>
+        <h2>
+          매일의 정성이
+          <br />
+          쌓여 만든 기록.
+        </h2>
+        <p className="record-caption">
+          누적 업무 기록{" "}
+          <span className="live-label">
+            <i /> 실시간 반영
+          </span>
+        </p>
+        <div className="record-total" aria-hidden="true">
+          {isReady ? (
+            <AnimatedStatNumber value={total} reduced={reduced} />
+          ) : (
+            <strong className="record-loading">
+              {state.status === "error" ? "—" : "집계 중"}
+            </strong>
+          )}
+          <span className="stat-unit">건</span>
+        </div>
+        <div className="record-meta">
+          <span>
+            {recordCount
+              ? `시스템 도입 이전 기록 ${Number(recordCount.preSystem).toLocaleString("ko-KR")}건 포함`
+              : "시스템 도입 이전 기록 포함"}
+          </span>
+          {state.data?.asOfDate && (
+            <time dateTime={state.data.asOfDate}>
+              {state.data.asOfDate} 기준
+            </time>
+          )}
+        </div>
+        <p className="sr-only" aria-live="polite" aria-atomic="true">
+          {isReady
+            ? `누적 업무 기록 ${total.toLocaleString("ko-KR")}건`
+            : state.status === "error"
+              ? "운영 기록을 불러오지 못했습니다."
+              : "누적 업무 기록 집계 중"}
+        </p>
+      </div>
+      <div className="record-activity">
+        {isReady ? (
+          <RecentOperations operations={recentOperations} reduced={reduced} />
+        ) : (
+          <>
+            <div className="record-activity-header">
+              <h3>최근 반영된 객실 기록</h3>
+              <span aria-hidden="true">↗</span>
+            </div>
+            <div className="record-empty">
+              <span aria-hidden="true">◇</span>
+              <p>
+                {state.status === "error"
+                  ? "최근 운영 기록을 불러오지 못했습니다."
+                  : isReady
+                    ? "표시할 최근 업무가 없습니다."
+                    : "객실의 운영 기록을 확인하고 있습니다."}
+              </p>
+              <small>
+                {state.status === "error"
+                  ? "잠시 후 자동으로 다시 확인합니다."
+                  : "일정부터 완료까지, 한 객실의 기록으로."}
+              </small>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
 }
