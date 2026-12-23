@@ -8,7 +8,8 @@
     "build": "next build",
     "start": "next start",
     "db:health": "bun run scripts/db-health.js",
-    "data:query": "bun run scripts/data-query.js"
+    "data:query": "bun run scripts/data-query.js",
+    "test:ui": "node --test tests/ui.cjs"
   },
   "dependencies": {
     "dotenv": "^16",
@@ -16,5 +17,8 @@
     "next": "^15.4.2",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.58.2"
   }
 }

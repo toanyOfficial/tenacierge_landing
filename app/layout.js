@@ -1,4 +1,7 @@
+import "./_tokens.css";
+import "./motion.css";
 import "./globals.css";
+import InteractionProvider from "../components/InteractionProvider.js";
 
 export const metadata = {
   title: "Tenacierge | 숙소 현장 운영 관리",
@@ -10,7 +13,10 @@ export const metadata = {
 export default function RootLayout({ children }) {
   return (
     <html lang="ko">
-      <body>{children}</body>
+      <body>
+        <InteractionProvider />
+        {children}
+      </body>
     </html>
   );
 }
